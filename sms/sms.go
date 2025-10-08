@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/gorilla/mux"
 )
 
 const (
@@ -61,7 +60,6 @@ func NewService(maxWorkers, maxRetries int, logger *log.Logger) *Service {
 }
 
 func generateUniqueID() string {
-
 	return uuid.New().String()
 }
 
@@ -194,8 +192,13 @@ func (s *Service) Start() {
 }
 
 func (svc *Service) StatusHandler(w http.ResponseWriter, r *http.Request) {
-	vars := mux.Vars(r)
-	id := vars["id"]
+	// Get SMS ID from URL path
+	id := r.URL.Path[len("/status/"):]
+	svc.logger.Printf("From path: %+v", id)
+	// mux.Vars(r) doesn't work here, id is always empty - in testing. It requires the full mux router setup with registering handlers in test setup.
+	// id = mux.Vars(r)["id"]
+	// svc.logger.Printf("mux.Vars: %+v", mux.Vars(r))
+
 	var statusResponse SMSStatus
 	var err error
 	httpCode := http.StatusInternalServerError
@@ -210,6 +213,12 @@ func (svc *Service) StatusHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
+	svc.logger.Printf("Fetching status for SMS ID %s", id)
+	if id == "" {
+		err = fmt.Errorf("missing SMS ID in request")
+		httpCode = http.StatusBadRequest
+		return
+	}
 	statusResponse, err = svc.GetStatus(id)
 	if err != nil {
 		err = fmt.Errorf("status of SMS ID %s not found", id)
